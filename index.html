@@ -194,6 +194,15 @@
                             <option value="Emergencia">Emergencial</option>
                         </select>
                     </div>
+                    <div style="grid-column: span 2">
+                        <label>Gerente de Reserva (Destinatário E-mail):</label>
+                        <select id="gerente_reserva" onchange="saveDraft()">
+                            <option value="">Padrão (Todos os gerentes)</option>
+                            <option value="beatriz.reis@enel.com">Beatriz Reis</option>              						       		            <option value="georgia.martins@enel.com">Georgia Martins</option>
+                            <option value="laysa.meireles@enel.com">Laysa Meireles</option>
+                            <option value="matheus.braga@enel.com">Matheus Braga</option>
+                         </select>
+                    </div>
                     <div style="grid-column: span 2; display:none;" id="div_data_programada">
                         <label>Data de Execução da Programada:</label>
                         <input type="date" id="data_programada">
@@ -671,7 +680,8 @@
                 mat_adm: document.getElementById('mat_adm').checked ? "Sim" : "Não",
                 is_kit: document.getElementById('is_kit_option').checked ? "Sim" : "Não",
                 id_fluxo: document.getElementById('id_fluxo').value,
-                reserva_num: document.getElementById('reserva_num').value
+                reserva_num: document.getElementById('reserva_num').value,
+                gerente_reserva: document.getElementById('gerente_reserva') ? document.getElementById('gerente_reserva').value : ""
             };
             localStorage.setItem('fast_request_draft', JSON.stringify(d));
             validarForm();
@@ -930,6 +940,7 @@
             processo: document.getElementById('processo').value,
             movim: document.getElementById('movimentacao').value,
             reserva_num: document.getElementById('reserva_num').value,
+            gerente_reserva: document.getElementById('gerente_reserva') ? document.getElementById('gerente_reserva').value : "", 
             id_fluxo: document.getElementById('id_fluxo').value,
             mat_adm: document.getElementById('mat_adm').checked ? "Sim" : "Não",
             centro: document.getElementById('centro_selecionado').value,
@@ -1152,6 +1163,7 @@
         document.getElementById('ate_mat').value = pedido.atend_mat || "";
         document.getElementById('processo').value = pedido.processo || "";
         document.getElementById('movimentacao').value = pedido.movim || "Z61 - Saída de material";
+        if (document.getElementById('gerente_reserva')) document.getElementById('gerente_reserva').value = pedido.gerente_reserva || "";
         document.getElementById('reserva_num').value = pedido.reserva_num || "";
         document.getElementById('id_fluxo').value = pedido.id_fluxo || "";
         document.getElementById('mat_adm').checked = (pedido.mat_adm === "Sim");
@@ -1284,7 +1296,9 @@
         textoMensagem += `*PROJETO / OSM:* ${h.projeto || '---'}\n`;
         textoMensagem += `*Centro Operacional:* Centro ${h.centro || '---'}\n`;
         textoMensagem += `*Data Emissão:* ${h.data || '---'} às ${h.hora || '--:--'}\n`;
+        const destinatarioPrincipalWA = (h.gerente_reserva || (document.getElementById('gerente_reserva') ? document.getElementById('gerente_reserva').value : "") || "Padrão (Todos os gerentes)").trim();
         textoMensagem += `*Tipo de Solicitação:* ${h.tipo_sol || 'OSM'}\n`;
+        textoMensagem += `*Destinatário Principal:* ${destinatarioPrincipalWA}\n`;
         if (h.tipo_sol === "Programada") {
             textoMensagem += `*Data Execução Programada:* ${dataProgFormatada}\n`;
         }
@@ -1312,8 +1326,13 @@
         const h = historico[i];
         if (!h || !h.itens || h.itens.length === 0) return;
 
-        const DESTINATARIOS_PADRAO = "beatriz.reis@enel.com, sulaima.paulo@mroativa.com.br, matheus.braga@enel.com, blenda.elba@mroativa.com.br, wanderson.nunes@mroativa.com.br";
-        const COPIA_PADRAO = "weslen.souza@enel.com, lucas.silveira@mroativa.com.br, hugo.klein@mroativa.com.br, wallans.vieira@mroativa.com.br,magnum.santos@enel.com, leicler.barreto@enel.com, daniel.barreto@mroativa.com.br, gabriel.barbosa@mroativa.com.br, felipe.moraes@mroativa.com.br, luiz.silva@mroativa.com.br, thales.melo@mroativa.com.br, rulyan.paes@mroativa.com.br georgia.martins@enel.com,  matheus.ribeiro@enel.com, vinicius.azevedo2@enel.com";
+        const DESTINATARIOS_BASE = "beatriz.reis@enel.com, matheus.braga@enel.com,georgia.martins@enel.com,laysa.meireles@enel.com";
+        const COPIA_BASE = "weslen.souza@enel.com, sulaima.paulo@mroativa.com.br,lucas.silveira@mroativa.com.br, blenda.elba@mroativa.com.br, hugo.klein@mroativa.com.br, wanderson.nunes@mroativa.com.br, wallans.vieira@mroativa.com.br, magnum.santos@enel.com, leicler.barreto@enel.com, daniel.barreto@mroativa.com.br, gabriel.barbosa@mroativa.com.br, felipe.moraes@mroativa.com.br, luiz.silva@mroativa.com.br, thales.melo@mroativa.com.br, rulyan.paes@mroativa.com.br, georgia.martins@enel.com, matheus.ribeiro@enel.com, vinicius.azevedo2@enel.com";
+
+        const gerenteSelecionado = (h.gerente_reserva || (document.getElementById('gerente_reserva') ? document.getElementById('gerente_reserva').value : "")).trim();
+        const DESTINATARIOS_PADRAO = gerenteSelecionado ? gerenteSelecionado : DESTINATARIOS_BASE;
+        const listaDestLower = DESTINATARIOS_PADRAO.split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+        const COPIA_PADRAO = COPIA_BASE.split(',').map(e => e.trim()).filter(e => e && !listaDestLower.includes(e.toLowerCase())).join(', ');
 
         const dataProgFormatada = (h.tipo_sol === "Programada" && h.data_exec_programada) 
             ? h.data_exec_programada.split('-').reverse().join('/') 
@@ -1467,6 +1486,7 @@
             if (d.mat_adm) document.getElementById('mat_adm').checked = (d.mat_adm === "Sim");
             if (d.is_kit) document.getElementById('is_kit_option').checked = (d.is_kit === "Sim");
             if (d.movimentacao) document.getElementById('movimentacao').value = d.movimentacao;
+            if (d.gerente_reserva && document.getElementById('gerente_reserva')) document.getElementById('gerente_reserva').value = d.gerente_reserva;
             
             if (d.reserva) {
                 document.getElementById('reserva').checked = (d.reserva === "Sim");

@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
@@ -16,20 +17,51 @@
             --zebra: #f1f5f9;
         }
 
-        * { box-sizing: border-box; }
-        body { font-family: 'Segoe UI', Roboto, sans-serif; background: var(--bg); margin: 0; padding: 10px; display: flex; justify-content: center; color: var(--text); overflow-x: hidden; }
-        .app { background: var(--card); width: 100%; max-width: 500px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); overflow: hidden; display: flex; flex-direction: column; height: 96vh; position: relative; border: 1px solid #ddd; }
+                           * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+        .app { background: var(--card); width: 100%; height: 100vh; height: 100dvh; display: flex; flex-direction: column; position: relative; overflow: hidden; }
 
-        header { background: var(--blue-dark); color: white; padding: 20px; text-align: center; flex-shrink: 0; border-bottom: 4px solid var(--accent); position: relative; }
-        .btn-top { background: var(--danger); color: white; border: none; padding: 10px 18px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; position: absolute; right: 10px; top: 20px; }
+        header { background: var(--blue-dark); color: white; padding: 14px 16px; text-align: center; flex-shrink: 0; border-bottom: 4px solid var(--accent); position: relative; }
+        .btn-top { background: var(--danger); color: white; border: none; padding: 8px 14px; border-radius: 20px; cursor: pointer; font-size: 12px; font-weight: bold; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
 
         .tabs { display: flex; background: #f8f9fa; border-bottom: 1px solid #dee2e6; flex-shrink: 0; }
-        .tab { flex: 1; padding: 15px 5px; text-align: center; cursor: pointer; font-weight: 700; font-size: 12px; color: #6c757d; text-transform: uppercase; }
+        .tab { flex: 1; padding: 13px 5px; text-align: center; cursor: pointer; font-weight: 700; font-size: 12px; color: #6c757d; text-transform: uppercase; transition: background 0.2s, color 0.2s; }
+        .tab:hover { background: #e9ecef; }
         .tab.active { color: var(--blue-main); border-bottom: 3px solid var(--blue-main); background: #fff; }
 
-        .content { padding: 12px; overflow-y: auto; flex-grow: 1; display: flex; flex-direction: column; gap: 12px; width: 100%; }
+        .content { padding: 12px; overflow-y: auto; flex-grow: 1; display: flex; flex-direction: column; gap: 12px; width: 100%; -webkit-overflow-scrolling: touch; }
         .page { display: none; flex-direction: column; gap: 12px; width: 100%; }
         .page.active { display: flex; }
+
+        /* Botões do histórico padronizados em 2 colunas + Excluir na base inteira */
+        .hist-actions {
+            grid-template-columns: repeat(2, 1fr) !important;
+        }
+        .btn-hist.btn-h-delete {
+            grid-column: span 2;
+        }
+
+        /* No PC: metade da tela e centralizado */
+        @media (min-width: 900px) {
+            body {
+                background: #dde3ea;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+            }
+            .app {
+                width: 50%;
+                min-width: 480px;
+                height: 100vh;
+                box-shadow: 0 0 28px rgba(0, 0, 0, 0.12);
+                border-left: 1px solid #cfd6df;
+                border-right: 1px solid #cfd6df;
+            }
+        }
+
+
+
 
         .form-section { background: #fcfcfc; border: 1px solid #eee; border-radius: 12px; padding: 12px; width: 100%; }
         .section-title { font-size: 11px; color: #888; font-weight: bold; margin-bottom: 10px; text-transform: uppercase; border-bottom: 1px solid #eee; padding-bottom: 5px; display: block; }
@@ -343,8 +375,8 @@
                         <option value="reserva">Nº Reserva</option>
                         <option value="data">Filtrar por Data</option>
                     </select>
-                    <input type="text" id="filtro_valor" style="flex: 1.5;" placeholder="Digite o termo..." onkeyup="renderHistory()">
-                    <input type="date" id="filtro_data" style="flex: 1.5; display: none;" onchange="renderHistory()">
+                    <input type="text" id="filtro_valor" style="flex: 1.5;" placeholder="Digite o termo..." onkeyup="renderHistory(true)">
+                    <input type="date" id="filtro_data" style="flex: 1.5; display: none;" onchange="renderHistory(true)">
                 </div>
             </div>
             <div style="display:flex; gap:8px; margin-bottom:10px;">
@@ -405,7 +437,7 @@
     window.onload = async () => {
         try {
             const h = localStorage.getItem('fast_request_history');
-            if(h) historico = JSON.parse(h);
+            if(h) historico = JSON.parse(h).map(item => normalizarPedidoId(item));
             const cachedDb = localStorage.getItem('fast_request_db');
             if(cachedDb) { db = JSON.parse(cachedDb); }
         } catch(e) { console.error("Erro ao ler LocalStorage inicial:", e); }
@@ -655,8 +687,8 @@
         const footer = document.querySelector('footer');
         if(footer) footer.style.display = (t === 'request') ? 'block' : 'none';
         
-        if (t === 'history') { renderHistory(); }
-        if (t === 'config') { renderBases(); }
+        if (t === 'history') { requestAnimationFrame(() => renderHistory()); }
+        if (t === 'config') { requestAnimationFrame(() => renderBases()); }
     }
 
     function toggleCondicionalFields() {
@@ -1035,14 +1067,23 @@
         return colunas;
     }
 
-    function renderHistory() {
+    let limiteGruposHistorico = 15;
+
+    function renderHistory(resetLimite = false) {
         const container = document.getElementById('history_list');
         const titFiltro = document.getElementById('titulo_filtro_busca');
         if (!container) return;
+
+        if (resetLimite) limiteGruposHistorico = 15;
         
         const centroAtivo = document.getElementById('centro_selecionado').value;
 
-        historico = (historico || []).map(h => normalizarPedidoId(h));
+        const indexMap = new Map();
+        historico = historico || [];
+        for (let i = 0; i < historico.length; i++) {
+            indexMap.set(historico[i], i);
+        }
+
         let listaFiltrada = historico;
         if (centroAtivo) {
             listaFiltrada = listaFiltrada.filter(h => h && h.centro === centroAtivo);
@@ -1084,14 +1125,18 @@
             grupos[chaveGrupo].pedidos.push(h);
         });
 
-        container.innerHTML = Object.values(grupos).map(grupo => {
+        const todosGrupos = Object.values(grupos);
+        const gruposVisiveis = todosGrupos.slice(0, limiteGruposHistorico);
+        const restantes = todosGrupos.length - gruposVisiveis.length;
+
+        container.innerHTML = gruposVisiveis.map(grupo => {
             return `
             <div style="background: #fff; padding: 12px; border: 2px solid var(--blue-main); border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.08);">
                 <div style="background: var(--blue-main); color:white; padding: 6px 10px; font-size:13px; font-weight:bold; border-radius:6px; margin-bottom:10px;">
                     📂 PROJETO: ${grupo.projeto} | DATA EMISSÃO: ${grupo.data}
                 </div>
                 ${grupo.pedidos.map(h => {
-                    const indexReal = historico.findIndex(item => item === h);
+                    const indexReal = indexMap.get(h);
                     const solDataExec = h.tipo_sol === "Programada" && h.data_exec_programada ? `<br><b>Data Programada Execução:</b> ${h.data_exec_programada.split('-').reverse().join('/')}` : '';
                     
                     const isEfetivado = h.status === 'efetivado';
@@ -1130,7 +1175,7 @@
                                 `).join('') : '<tr><td colspan="4">Sem itens cadastrados</td></tr>'}
                             </tbody>
                         </table>
-                        <div class="hist-actions" style="grid-template-columns: repeat(5, 1fr);">
+                        <div class="hist-actions">
                             <button class="btn-hist btn-h-edit" onclick="acaoEditarEExcluirDoHistorico(${indexReal})">✏️ Editar</button>
                             <button class="btn-hist btn-h-wa" onclick="reutilizarWA(${indexReal})">WhatsApp</button>
                             <button class="btn-hist btn-h-email" onclick="direcionarParaEmail(${indexReal})">📧 E-mail</button>
@@ -1141,7 +1186,9 @@
                     `;
                 }).join('')}
             </div>`;
-        }).join('');
+        }).join('') + (restantes > 0
+            ? `<button type="button" onclick="limiteGruposHistorico += 15; renderHistory();" style="width:100%; padding:12px; background:var(--blue-main); color:#fff; border:none; border-radius:10px; font-weight:bold; cursor:pointer; margin-bottom:16px;">Mostrar mais pedidos (${restantes} restantes)</button>`
+            : '');
     }
 
     function acaoEditarEExcluirDoHistorico(i) {
